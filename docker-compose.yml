@@ -1,0 +1,55 @@
+version: "3.8"
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: gemini-postgres
+    environment: { POSTGRES_USER: gemini, POSTGRES_PASSWORD: ${DB_PASSWORD:-securepass}, POSTGRES_DB: gemini_db }
+    ports: ["5432:5432"]
+    volumes: ["pg/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gemini"], interval: 10s, timeout: 5s, retries: 5 }
+
+  redis:
+    image: redis:7-alpine
+    container_name: gemini-redis
+    ports: ["6379:6379"]
+    command: redis-server --appendonly yes --maxmemory 256mb
+    volumes: ["redis/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s, timeout: 5s, retries: 5 }
+
+  api:
+    build: .
+    container_name: gemini-api
+    ports: ["8000:8000"]
+    env_file: .env
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4 --log-level info --loop uvloop
+    restart: unless-stopped
+    volumes: ["./app:/app/app", "./.env:/app/.env"]
+
+  celery-worker:
+    build: .
+    container_name: gemini-celery
+    env_file: .env
+    depends_on: [redis, postgres]
+    command: celery -A app.core.celery_app worker --loglevel=info --concurrency=4 --pool=prefork
+    restart: unless-stopped
+    volumes: ["./app:/app/app", "./.env:/app/.env"]
+
+  celery-beat:
+    build: .
+    container_name: gemini-beat
+    env_file: .env
+    depends_on: [redis]
+    command: celery -A app.core.celery_app beat --loglevel=info
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    container_name: gemini-dashboard
+    ports: ["8501:8501"]
+    env_file: .env
+    depends_on: [api]
+    command: streamlit run app/dashboard/streamlit_app.py --server.port 8501 --server.address 0.0.0.0
+    restart: unless-stopped
+
+volumes: { pg, redis }

@@ -1,0 +1,29 @@
+# Secrets & Config
+.env
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+venv/
+.venv/
+
+# AI/ML & Data
+models/
+data/*.csv
+data/*.parquet
+logs/
+reports/
+exports/
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
